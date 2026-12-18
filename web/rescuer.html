@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rescuer dashboard · PawFund demo</title>
+<link rel="stylesheet" href="site.css">
+</head><body>
+<main class="wrap" style="padding-bottom:50px">
+  <section class="hero" style="padding-bottom:4px">
+    <h1>Your listings</h1>
+    <p class="sub">Demo rescuer account with 24 real listings. PawFund shows who needs funding most and how to get each pet adopted sooner.</p>
+  </section>
+  <div class="stats" id="stats"></div>
+
+  <div class="card" style="overflow:auto">
+    <table>
+      <thead><tr><th></th><th>Pet</th><th>Status</th><th class="hide-sm">Est. days left</th><th>Care fund</th><th class="hide-sm">Top suggestion</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+
+  <section class="card pad" style="margin-top:22px" id="coach-card">
+    <h2>Listing coach: <span id="cname"></span></h2>
+    <p class="mute" style="margin-top:-6px">Edit the listing and see the model's estimate update. Suggestions are ranked by how much they lower the chance of still waiting after 100 days.</p>
+    <div class="coach">
+      <div class="form">
+        <label>Name <input id="Name"></label>
+        <label>Photos <input id="PhotoAmt" type="number" min="0" max="30"></label>
+        <label>Videos <input id="VideoAmt" type="number" min="0" max="10"></label>
+        <label>Adoption fee (RM) <input id="Fee" type="number" min="0"></label>
+        <label>Vaccinated <select id="Vaccinated"><option value="1">Yes</option><option value="2">No</option><option value="3">Not sure</option></select></label>
+        <label>Dewormed <select id="Dewormed"><option value="1">Yes</option><option value="2">No</option><option value="3">Not sure</option></select></label>
+        <label>Sterilised <select id="Sterilized"><option value="1">Yes</option><option value="2">No</option><option value="3">Not sure</option></select></label>
+        <div class="mute" style="margin-top:8px">Description</div>
+        <textarea id="Description"></textarea>
+        <p class="mute" style="margin:6px 0 0" id="words"></p>
+      </div>
+      <div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap">
+          <div><div class="mute">Chance still waiting after 100 days</div><div style="font-size:30px;font-weight:700" id="risk"></div></div>
+          <div><div class="mute">Care fund goal</div><div style="font-size:30px;font-weight:700" id="need"></div></div>
+        </div>
+        <div class="progress" style="margin:8px 0 16px"><i id="riskbar"></i></div>
+        <h3>Suggestions</h3><div id="fixes"></div>
+        <h3>What's driving the estimate</h3><div id="drivers"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card pad" style="margin-top:22px">
+    <h2>Share general donations</h2>
+    <p class="mute" style="margin-top:-6px">Unrestricted gifts go first to the pets most at risk with the largest unmet need per animal.</p>
+    <label class="kv" style="max-width:320px;border:0"><span>General fund to share</span><input id="pool" type="number" value="2000" step="100" style="width:110px"></label>
+    <div id="alloc" style="margin-top:8px"></div>
+  </section>
+</main>
+<script src="models.js"></script><script src="pawfund.js"></script><script src="sample_pets.js"></script><script src="site.js"></script>
+<script>
+const S = Site, P = PawFund, $ = (id) => document.getElementById(id);
+let sel = null;
+const FIELDS = ['Name', 'PhotoAmt', 'VideoAmt', 'Fee', 'Vaccinated', 'Dewormed', 'Sterilized', 'Description'];
+
+function renderTable() {
+  const rows = S.pets.map(p => ({ p, a: P.assess(p), fx: P.fixes(p)[0] })).sort((x, y) => y.a.priority - x.a.priority);
+  const high = rows.filter(r => r.a.tier === 'high').length;
+  const goal = rows.reduce((s, r) => s + r.a.need, 0), raised = rows.reduce((s, r) => s + r.a.raised, 0);
+  $('stats').innerHTML = [
+    ['Active listings', rows.length], ['Need support', high],
+    ['Total care goal', S.rm(goal)], ['Raised so far', S.rm(raised)],
+  ].map(([k, v]) => `<div class="card pad stat"><div class="mute">${k}</div><div class="n">${v}</div></div>`).join('');
+  $('rows').innerHTML = rows.map(({ p, a, fx }) => {
+    const pct = Math.min(100, Math.round(a.raised / Math.max(1, a.need) * 100));
+    return `<tr class="row ${sel && sel.PetID === p.PetID ? 'on' : ''}" data-id="${p.PetID}">
+      <td><div class="thumb" style="background-image:${S.photo(p)}"></div></td>
+      <td><b>${S.esc(S.name(p))}</b><div class="mute">${S.esc(p.BreedName)} · ${S.age(p.Age)}${+p.Quantity > 1 ? ' · ×' + p.Quantity : ''}</div></td>
+      <td><span class="badge ${a.tier}">${S.tierLabel(a.tier)}</span></td>
+      <td class="hide-sm">${Math.round(a.days)}</td>
+      <td style="min-width:140px"><div class="progress"><i style="width:${pct}%"></i></div><div class="mute" style="margin-top:4px">${S.rm(a.raised)} / ${S.rm(a.need)}</div></td>
+      <td class="hide-sm mute">${fx ? S.esc(fx.text) : '—'}</td></tr>`;
+  }).join('');
+  document.querySelectorAll('tr.row').forEach(tr => tr.onclick = () => { select(tr.dataset.id); $('coach-card').scrollIntoView({ behavior: 'smooth' }); });
+  renderAlloc();
+}
+
+function select(id) {
+  sel = { ...S.byId(id) };
+  $('cname').textContent = S.name(sel);
+  FIELDS.forEach(f => { $(f).value = sel[f] ?? ''; });
+  renderCoach(); renderTable();
+}
+function renderCoach() {
+  FIELDS.forEach(f => { const e = $(f); sel[f] = (e.type === 'number' || e.tagName === 'SELECT') ? +e.value : e.value; });
+  const a = P.assess(sel), fx = P.fixes(sel);
+  const words = String(sel.Description || '').trim().split(/\s+/).filter(Boolean).length;
+  $('words').textContent = `${words} words${words < 80 ? ' · listings with 80+ words tend to be adopted sooner' : ''}`;
+  $('risk').textContent = S.pct(a.risk); $('need').textContent = S.rm(a.need);
+  $('riskbar').style.width = S.pct(a.risk);
+  $('riskbar').style.background = { high: 'var(--warn)', medium: 'var(--mid)', low: 'var(--ok)' }[a.tier];
+  $('fixes').innerHTML = fx.length ? fx.map(f => `<div class="fix"><span>${S.esc(f.text)}</span><b>−${(f.delta * 100).toFixed(1)} pts</b></div>`).join('')
+    : '<p class="mute">Nothing left to fix: this listing is in good shape.</p>';
+  $('drivers').innerHTML = a.drivers.slice(0, 5).map(d => `<div class="fix"><span>${S.esc(d.label)}</span><span style="color:${d.effect > 0 ? 'var(--warn)' : 'var(--ok)'}">${d.effect > 0 ? '↑ slower' : '↓ faster'}</span></div>`).join('');
+}
+function renderAlloc() {
+  const alloc = P.allocate(S.pets, +$('pool').value || 0).filter(x => x.amount > 0).sort((a, b) => b.amount - a.amount);
+  $('alloc').innerHTML = alloc.length ? alloc.map(x => { const p = S.byId(x.PetID);
+    return `<div class="fix"><span>${S.esc(S.name(p))} <span class="mute">· ${S.esc(p.BreedName)}</span></span><b style="color:var(--ink)">${S.rm(x.amount)}</b></div>`; }).join('')
+    : '<p class="mute">Enter an amount to share.</p>';
+}
+FIELDS.forEach(f => $(f).addEventListener('input', renderCoach));
+$('pool').oninput = renderAlloc;
+S.mount('rescuer', () => { renderTable(); renderCoach(); });
+const first = S.pets.map(p => ({ p, a: P.assess(p) })).sort((x, y) => y.a.priority - x.a.priority)[0].p;
+select(first.PetID);
+</script>
+</body></html>

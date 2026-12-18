@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pet profile · PawFund demo</title>
+<link rel="stylesheet" href="site.css">
+</head><body>
+<main class="wrap">
+  <div class="crumbs"><a href="index.html">Adopt a pet</a> › <span id="crumb"></span></div>
+  <div class="profile">
+    <section>
+      <div class="gallery" id="photo"></div>
+      <h1 id="name" style="margin-top:18px"></h1>
+      <p class="sub" id="line"></p>
+      <div class="facts" id="facts"></div>
+      <div class="card pad">
+        <h2>About</h2>
+        <div class="desc" id="desc"></div>
+      </div>
+      <div class="card pad" style="margin-top:16px">
+        <h2>Where your gift goes</h2>
+        <div id="goal"></div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div id="widget"></div>
+      <div class="card pad">
+        <div class="rescuer"><div class="avatar" id="av"></div><div><b>Listed by a rescuer</b><div class="mute" id="resc"></div></div></div>
+        <div style="display:flex;gap:8px;margin-top:14px">
+          <button class="btn" style="flex:1" onclick="alert('In the real site this opens the adoption enquiry form.')">Enquire to adopt</button>
+          <button class="btn ghost" id="share">Share</button>
+        </div>
+      </div>
+      <details class="demo">
+        <summary>Demo controls (for judges)</summary>
+        <p class="mute">These buttons simulate traffic so you can see the learner and the abuse guard react. They don't exist on a real listing.</p>
+        <label class="kv" style="border:0"><span>Channel</span>
+          <select id="channel"><option value="listing_page">Listing page</option><option value="social_share">Social share link</option><option value="email">Email newsletter</option><option value="adoption_confirm">After an adoption</option></select></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0">
+          <button class="btn ghost" id="left">A visitor reads and leaves</button>
+          <button class="btn ghost" id="bot">A bot visits</button>
+        </div>
+        <h3>Appeal style the learner picked</h3><table><tbody id="bandit"></tbody></table>
+        <h3>Ask optimiser (expected RM per visitor)</h3><table><tbody id="asks"></tbody></table>
+        <h3>Abuse guard</h3><div class="mute" id="guard"></div>
+        <div id="log"></div>
+      </details>
+    </aside>
+  </div>
+</main>
+
+<div class="modal hide" id="checkout" role="dialog" aria-modal="true">
+  <div class="card">
+    <div class="sim"><b>Simulated checkout.</b> Demo only: no payment details are collected and no money moves.</div>
+    <h2 id="co-title"></h2>
+    <label class="pm"><span><input type="radio" name="pm" checked> FPX online banking</span><span class="mute">fee ≈ RM 1.00</span></label>
+    <label class="pm"><span><input type="radio" name="pm"> Debit / credit card</span><span class="mute">≈ 2.5% + RM 0.50</span></label>
+    <label class="pm"><span><input type="radio" name="pm"> E-wallet</span><span class="mute">≈ 1.5%</span></label>
+    <p class="mute" id="co-split" style="margin:12px 0"></p>
+    <div style="display:flex;gap:8px"><button class="btn" id="co-pay" style="flex:1">Pay (simulated)</button><button class="btn ghost" id="co-cancel">Cancel</button></div>
+  </div>
+</div>
+
+<script src="models.js"></script><script src="pawfund.js"></script><script src="sample_pets.js"></script><script src="site.js"></script>
+<script>
+const S = Site, P = PawFund, $ = (id) => document.getElementById(id);
+const id = new URLSearchParams(location.search).get('id');
+const pet = S.byId(id) || S.pets[0];
+let w = null, pending = null;
+
+function log(s) { $('log').insertAdjacentHTML('afterbegin', `<div>${new Date().toLocaleTimeString()} ${S.esc(s)}</div>`); }
+
+function renderPage() {
+  const a = P.assess(pet);
+  document.title = `${S.name(pet)} · PawFund demo`;
+  $('crumb').textContent = S.name(pet);
+  $('photo').style.backgroundImage = S.photo(pet);
+  $('name').textContent = S.name(pet);
+  $('line').textContent = `${pet.BreedName} · ${S.sex(pet.Gender)} · ${S.age(pet.Age)} · ${pet.StateName}`;
+  const yes = (v) => +v === 1 ? 'Yes' : +v === 2 ? 'No' : 'Not sure';
+  $('facts').innerHTML = [
+    `<span class="badge ${a.tier}">${S.tierLabel(a.tier)}</span>`,
+    `<span class="chip">Size: ${S.size(pet.MaturitySize)}</span>`,
+    `<span class="chip">Vaccinated: ${yes(pet.Vaccinated)}</span>`,
+    `<span class="chip">Dewormed: ${yes(pet.Dewormed)}</span>`,
+    `<span class="chip">Sterilised: ${yes(pet.Sterilized)}</span>`,
+    +pet.Health > 1 ? `<span class="chip">Has a health condition</span>` : '',
+    +pet.Quantity > 1 ? `<span class="chip">Group of ${pet.Quantity}</span>` : '',
+    `<span class="chip">Adoption fee: ${+pet.Fee ? S.rm(pet.Fee) : 'Free'}</span>`,
+  ].join('');
+  $('desc').textContent = pet.Description || 'No description yet.';
+  $('av').textContent = S.initials(pet);
+  $('resc').textContent = `${pet.RescuerListings || 1} active listing${(pet.RescuerListings || 1) > 1 ? 's' : ''} · ${pet.StateName}`;
+  $('goal').innerHTML = `
+    <div class="kv"><span>Expected time until adoption</span><b>about ${Math.round(a.days)} days</b></div>
+    <div class="kv"><span>Daily food and basic vet care</span><b>${S.rm(a.daily)}${+pet.Quantity > 1 ? ' per animal' : ''}</b></div>
+    <div class="kv"><span>One-off vet work still needed</span><b>${a.oneOff ? S.rm(a.oneOff) : 'None'}</b></div>
+    <div class="kv" style="border:0"><span>Care fund goal</span><b>${S.rm(a.need)}</b></div>
+    <p class="mute" style="margin:10px 0 0">Goals are estimated by the PawFund model from ${P.models.n_pets.toLocaleString()} past listings. Money goes to the rescuer's care fund for this pet; if the goal is reached, extra gifts go to their other animals.</p>`;
+  renderWidget();
+}
+
+function renderWidget() {
+  const ch = $('channel').value;
+  w = P.mount('#widget', pet, { channel: ch });
+  const r = w.rec;
+  $('bandit').innerHTML = r.styles.map((s, i) => `<tr><td>${s.appeal}</td><td>${(s.mean * 100).toFixed(1)}%</td><td class="mute">${s.trials} real</td><td>${i === 0 ? '✓' : ''}</td></tr>`).join('');
+  $('asks').innerHTML = [...r.asks].sort((x, y) => x.ask - y.ask).map(x => `<tr${x.ask === r.ask ? ' style="font-weight:700"' : ''}><td>${S.rm(x.ask)}</td><td>${(x.p * 100).toFixed(1)}%</td><td>RM ${x.ev.toFixed(2)}</td></tr>`).join('');
+  const g = P.guardState(), rej = Object.entries(g.rejected || {});
+  $('guard').innerHTML = `Accepted today: ${g.count || 0}/${P.config.guard.maxOutcomesPerDay} · ` + (rej.length ? 'Rejected: ' + rej.map(([k, v]) => `${S.esc(k)} ×${v}`).join(', ') : 'nothing rejected');
+}
+
+P.configure({ onDonateClick: (i) => {
+  pending = i; const fee = 1;
+  $('co-title').textContent = `Donate ${S.rm(i.amount)} ${i.PetID === 'general' ? "to the rescuer's general fund" : 'to ' + S.name(pet) + "'s care fund"}`;
+  $('co-split').innerHTML = `${S.rm(i.amount)} − gateway fee ≈ RM ${fee.toFixed(2)} = <b>RM ${(i.amount - fee).toFixed(2)}</b> to the rescuer's care fund, paid out monthly. PawFund takes no fee.`;
+  $('checkout').classList.remove('hide');
+  log(`donate clicked: ${S.rm(i.amount)}, style ${i.appeal}`);
+} });
+$('co-cancel').onclick = () => { $('checkout').classList.add('hide'); log('checkout cancelled'); };
+$('co-pay').onclick = () => {
+  $('checkout').classList.add('hide');
+  const receipt = 'SIM-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+  const r = w.confirmDonation(receipt);
+  if (r.accepted) S.addRaised(pet.PetID, pending.amount);
+  log(`payment ${receipt}: learner ${r.accepted ? 'updated (donation)' : 'rejected: ' + r.reason}`);
+  renderPage();
+  $('widget').insertAdjacentHTML('afterbegin', `<div class="card pad" style="margin-bottom:12px;background:var(--ok-soft);border-color:#cfe8da"><b>Thank you!</b> ${S.rm(pending.amount)} was added to ${S.esc(S.name(pet))}'s care fund (simulated).</div>`);
+};
+$('left').onclick = () => { const r = w.endImpression({ interacted: true, dwellMs: 15000 }); log(`visitor left: ${r.accepted ? 'counted as no donation' : 'ignored, ' + r.reason}`); renderWidget(); };
+$('bot').onclick = () => { const r = P.recordOutcome(w.rec.appeal, w.rec.channel, false, { interacted: false, dwellMs: 300 }); log(`bot visit: ${r.accepted ? 'accepted' : 'rejected, ' + r.reason}`); renderWidget(); };
+$('channel').onchange = renderWidget;
+$('share').onclick = () => { $('channel').value = 'social_share'; renderWidget(); log('share link opened: widget switched to the social-share channel'); alert('In the real site this opens share options. The widget now shows what someone arriving from a shared link would see.'); };
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('checkout').classList.add('hide'); });
+
+S.mount('adopt', renderPage);
+renderPage();
+</script>
+</body></html>

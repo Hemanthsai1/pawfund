@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Adopt a pet · PawFund demo</title>
+<link rel="stylesheet" href="site.css">
+</head><body>
+<main class="wrap">
+  <section class="hero">
+    <h1>Pets waiting for a home</h1>
+    <p class="sub">Every listing has its own care fund. If you can't adopt, you can still help one of them get there.</p>
+  </section>
+  <div class="filters">
+    <div class="seg" id="type"><button data-t="all" class="on">All</button><button data-t="1">Dogs</button><button data-t="2">Cats</button></div>
+    <select id="state" aria-label="State"><option value="">All states</option></select>
+    <select id="sort" aria-label="Sort">
+      <option value="need">Sort: needs support most</option>
+      <option value="young">Sort: youngest first</option>
+      <option value="funded">Sort: closest to goal</option>
+    </select>
+    <span class="mute" id="count"></span>
+  </div>
+  <section class="grid" id="grid"></section>
+</main>
+<script src="models.js"></script><script src="pawfund.js"></script><script src="sample_pets.js"></script><script src="site.js"></script>
+<script>
+const S = Site, P = PawFund;
+let type = 'all';
+const states = [...new Set(S.pets.map(p => p.StateName))].sort();
+document.getElementById('state').innerHTML += states.map(s => `<option>${S.esc(s)}</option>`).join('');
+
+function render() {
+  const st = document.getElementById('state').value, sort = document.getElementById('sort').value;
+  let list = S.pets.filter(p => (type === 'all' || +p.Type === +type) && (!st || p.StateName === st))
+    .map(p => ({ p, a: P.assess(p) }));
+  const key = { need: x => -x.a.priority, young: x => +x.p.Age, funded: x => -(x.a.raised / x.a.need) }[sort];
+  list.sort((x, y) => key(x) - key(y));
+  document.getElementById('count').textContent = `${list.length} pets`;
+  document.getElementById('grid').innerHTML = list.map(({ p, a }) => {
+    const pct = Math.min(100, Math.round(a.raised / Math.max(1, a.need) * 100));
+    return `<a class="pet card" href="pet.html?id=${encodeURIComponent(p.PetID)}">
+      <div class="ph" style="background-image:${S.photo(p)}">${a.tier === 'high' ? '<span class="badge high">Needs support</span>' : ''}</div>
+      <div class="body">
+        <div class="name">${S.esc(S.name(p))}</div>
+        <div class="meta">${S.esc(p.BreedName)} · ${S.age(p.Age)}${+p.Quantity > 1 ? ` · group of ${p.Quantity}` : ''}</div>
+        <div class="meta">📍 ${S.esc(p.StateName)}</div>
+        <div class="fund"><div class="progress"><i style="width:${pct}%"></i></div>
+          <div style="margin-top:5px">${S.rm(a.raised)} of ${S.rm(a.need)} care fund</div></div>
+      </div></a>`;
+  }).join('') || '<p class="mute">No pets match these filters.</p>';
+}
+document.querySelectorAll('#type button').forEach(b => b.onclick = () => {
+  type = b.dataset.t; document.querySelectorAll('#type button').forEach(x => x.classList.toggle('on', x === b)); render();
+});
+document.getElementById('state').onchange = render;
+document.getElementById('sort').onchange = render;
+S.mount('adopt', render);
+render();
+</script>
+</body></html>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>For developers · PawFund</title>
+<link rel="stylesheet" href="site.css">
+</head><body>
+<main class="wrap doc">
+  <h1>Add PawFund to a listing site</h1>
+  <p class="sub">Two static files (about 33 KB), no server and no paid APIs. The models run in the visitor's browser.</p>
+
+  <h2 style="margin-top:28px">1. Embed the donation widget</h2>
+<pre>&lt;div id="pawfund"&gt;&lt;/div&gt;
+&lt;script src="/pawfund/models.js"&gt;&lt;/script&gt;
+&lt;script src="/pawfund/pawfund.js"&gt;&lt;/script&gt;
+&lt;script&gt;
+  PawFund.configure({
+    lang: 'ms',                                  // or 'en'
+    onDonateClick: (info) =&gt; openCheckout(info), // your payment gateway
+  });
+  const widget = PawFund.mount('#pawfund', listing, { channel: 'listing_page' });
+  // after your server verifies the gateway's payment confirmation:
+  //   widget.confirmDonation(transactionId);
+&lt;/script&gt;</pre>
+  <p><code>listing</code> uses PetFinder.my's own field names: <code>Type, Age, Breed1, Gender, MaturitySize, FurLength, Vaccinated, Dewormed, Sterilized, Health, Quantity, Fee, State, PhotoAmt, VideoAmt, Description, Name</code>, plus optional <code>Raised</code> and <code>RescuerListings</code>.</p>
+
+  <h2 style="margin-top:28px">2. Use the scores directly</h2>
+<pre>PawFund.assess(listing)            // risk, tier, expected days, care goal (RM), why
+PawFund.fixes(listing)             // listing suggestions with predicted effect
+PawFund.recommend(listing, 'email')// appeal style, ask amount, ready-made message
+PawFund.allocate(listings, 5000)   // share a general fund across pets
+addEventListener('pawfund:donate_click', e =&gt; analytics.track(e.detail))</pre>
+
+  <h2 style="margin-top:28px">3. Score every listing nightly</h2>
+<pre>python score.py active_listings.csv scored.csv</pre>
+
+  <h2 style="margin-top:28px">How it works</h2>
+  <div id="models"></div>
+
+  <h2 style="margin-top:28px">Abuse protection</h2>
+  <table class="card">
+    <tr><th>Threat</th><th>Protection</th></tr>
+    <tr><td>Bots faking "no donation" visits to steer the learner</td><td>Counted only after 4+ s on the page and a real interaction; automated browsers ignored; 30 per browser per day</td></tr>
+    <tr><td>Faked or replayed donations</td><td>Need a payment receipt id, counted once (verify server-side)</td></tr>
+    <tr><td>Donate-button spam</td><td>3 s cooldown; amounts RM 5–5,000</td></tr>
+    <tr><td>Junk or hostile listing data</td><td>Fields clamped to valid ranges, text length-limited, output escaped</td></tr>
+  </table>
+</main>
+<script src="models.js"></script><script src="pawfund.js"></script><script src="sample_pets.js"></script><script src="site.js"></script>
+<script>
+const M = PawFund.models, ar = M.adoption_risk;
+document.getElementById('models').innerHTML = `<table class="card">
+<tr><th>Model</th><th>What it does</th><th>Validation</th></tr>
+<tr><td>Adoption risk</td><td>Logistic regression on ${ar.features.length - ar.vocab.length} listing fields and ${ar.vocab.length} description words, trained on ${M.n_pets.toLocaleString()} real PetFinder.my listings</td><td>Hold-out AUC ${ar.test_auc}</td></tr>
+<tr><td>Days in care</td><td>Ridge regression; × daily RM care cost = each pet's care goal</td><td>Mean error ${M.days_in_care.test_mae_days} days</td></tr>
+<tr><td>Ask optimiser</td><td>Donor-response model picks the ask with the highest expected RM per visitor</td><td>AUC ${M.donor_response.test_auc} on <i>simulated</i> sessions</td></tr>
+<tr><td>Appeal learner</td><td>Thompson sampling per channel; learns from verified outcomes</td><td>See notebook §9 and §12</td></tr>
+<tr><td>Fund sharing</td><td>Greedy by risk × √(unmet need per animal)</td><td>See notebook §11</td></tr></table>`;
+Site.mount('dev');
+</script>
+</body></html>

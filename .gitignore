@@ -1,0 +1,12 @@
+# Competition data stays on Kaggle (large, and its licence is the competition's)
+data/
+sentiment_cache.csv
+scored_listings.csv
+pawfund_engine.py
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+env/
+venv/
